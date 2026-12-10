@@ -5,7 +5,7 @@ const img = z.string().max(260000).regex(/^data:image\/(png|jpeg|webp);base64,[A
 const text = (n) => z.string().trim().max(n);
 const https = z.string().trim().max(300).refine((u) => u === '' || /^https:\/\/[^\s]+$/.test(u), 'Must start with https://');
 const NAVP = ['home', 'family', 'alerts', 'profile'], NAVS = ['queue', 'insights', 'admin', 'account'];
-const navBlock = (keys) => z.object({ labels: z.record(z.enum(keys), text(20).min(1)).partial(), order: z.array(z.enum(keys)).max(keys.length) }).partial();
+const navBlock = (keys) => z.object({ labels: z.record(z.enum(keys), text(20).min(1)), order: z.array(z.enum(keys)).max(keys.length) }).partial();
 
 const DEFAULTS = {
   pricing: { defaultMonthlyPaise: 49900, subscriptionDays: 30, trialDays: 30, trialReminderDays: [15, 25, 29], renewalReminderDays: [7, 3, 1], autoRenew: false },
