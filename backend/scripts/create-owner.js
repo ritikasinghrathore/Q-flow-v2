@@ -1,3 +1,4 @@
+
 // Creates the platform owner account. There is NO public owner registration.
 // Usage (run once, on your own computer or in the Render shell):
 //   OWNER_EMAIL=you@example.com OWNER_PASSWORD='a-long-password' OWNER_NAME='Your Name' npm run create-owner
@@ -8,7 +9,7 @@ const { OWNER_EMAIL: email, OWNER_PASSWORD: pw, OWNER_NAME: name = 'Platform Own
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Set OWNER_EMAIL to a valid email');
   if (!pw || pw.length < 12) throw new Error('OWNER_PASSWORD must be at least 12 characters');
   const e = email.trim().toLowerCase(), ex = (await pool.query('SELECT id, platform_role FROM users WHERE email=$1', [e])).rows[0];
-  if (ex && ex.platform_role === 'owner') throw new Error('That account is already an owner');
+  if (ex && ex.platform_role === 'owner' && PROMOTE !== 'true') throw new Error('That account is already an owner. To set a NEW password for it, also set PROMOTE=true.');
   if (ex && PROMOTE !== 'true') throw new Error('That email already has an account. Set PROMOTE=true to make it the owner (its password will be replaced).');
   const h = await auth.hash(pw);
   if (ex) await pool.query(`UPDATE users SET platform_role='owner', password_hash=$2, updated_at=now() WHERE id=$1`, [ex.id, h]);
