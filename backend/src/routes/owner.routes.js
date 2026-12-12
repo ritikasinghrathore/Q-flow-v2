@@ -150,6 +150,28 @@ router.patch('/announcements/:announcementId', validate(params('announcementId')
   await audit({ query }, { actorId: req.user.id, action: 'owner.announcement_toggled', resourceType: 'announcement', resourceId: req.params.announcementId, metadata: { active: req.body.active } }); res.json({ data: { ok: true } });
 }));
 
+// ---------- user accounts: find an account and set a new password (no email service needed) ----------
+router.get('/users', validate(z.object({ q: z.string().trim().min(2).max(80) }), 'query'), wrap(async (req, res) => {
+  const like = '%' + req.query.q.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+  const r = await query(`SELECT u.id, u.email, u.full_name AS "fullName", u.platform_role AS "platformRole", u.account_status AS "accountStatus", u.created_at AS "createdAt",
+      COALESCE((SELECT string_agg(c.name || ' (' || m.role || ')', ', ') FROM clinic_memberships m JOIN clinics c ON c.id=m.clinic_id WHERE m.user_id=u.id), '') AS clinics
+    FROM users u WHERE lower(u.email) LIKE $1 OR lower(u.full_name) LIKE $1 ORDER BY u.created_at DESC LIMIT 20`, [like]);
+  res.json({ data: r.rows });
+}));
+router.post('/users/:userId/reset-password', validate(params('userId'), 'params'), validate(z.object({ newPassword: z.string().min(10, 'Use at least 10 characters').max(128), confirm })), wrap(async (req, res) => {
+  const { hash } = require('../services/auth.service');
+  const h = await hash(req.body.newPassword);
+  await withTx(async (tx) => {
+    const u = (await tx.query('SELECT id, email, platform_role FROM users WHERE id=$1 FOR UPDATE', [req.params.userId])).rows[0];
+    if (!u) throw notFound('Account not found');
+    if (u.platform_role === 'owner') throw badRequest('Owner accounts cannot be changed here');
+    await tx.query(`UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1`, [u.id, h]);
+    await tx.query('UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [u.id]); // signs them out everywhere
+    await audit(tx, { actorId: req.user.id, action: 'owner.user_password_reset', resourceType: 'user', resourceId: u.id, metadata: { email: u.email } }); // the password itself is never logged
+  });
+  res.json({ data: { ok: true } });
+}));
+
 // ---------- audit log (read-only; there is no edit or delete route anywhere) ----------
 router.get('/audit', validate(page, 'query'), wrap(async (req, res) => {
   const r = await query(`SELECT a.id, a.action, a.resource_type AS "resourceType", a.resource_id AS "resourceId", a.metadata, a.created_at AS "createdAt", u.full_name AS actor FROM audit_logs a LEFT JOIN users u ON u.id=a.actor_user_id
