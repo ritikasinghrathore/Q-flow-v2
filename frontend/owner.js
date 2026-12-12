@@ -1,7 +1,7 @@
 /* Q-FLOW Owner Command Centre. Reached only by opening  /#owner  and signing in with the separate owner login.
    Every action here is re-checked on the server (the owner role is read from the database on every request). */
 const ow={user:null,tab:'overview',d:{},set:null,cs:'all',cq:'',cid:null,ps:'pending',hg:null,hist:null,off:0,err:''};
-const OWT=[['overview','Overview'],['clinics','Clinics'],['payments','Payments'],['pricing','Pricing'],['payment','Payment details'],['appearance','Appearance'],['features','Navigation & features'],['experience','Patient experience'],['general','General'],['emergency','Emergency controls'],['announce','Announcements'],['audit','Audit log']];
+const OWT=[['overview','Overview'],['clinics','Clinics'],['payments','Payments'],['users','User accounts'],['pricing','Pricing'],['payment','Payment details'],['appearance','Appearance'],['features','Navigation & features'],['experience','Patient experience'],['general','General'],['emergency','Emergency controls'],['announce','Announcements'],['audit','Audit log']];
 const OWG={pricing:'pricing',payment:'payment',appearance:'branding',features:'features',experience:'patient_experience',general:'general',emergency:'emergency'};
 const OWF={
  pricing:[['defaultMonthlyPaise','Default monthly price (₹)','rupees'],['subscriptionDays','Days in one paid period','int'],['trialDays','Free trial length (days)','int'],['trialReminderDays','Trial reminders: day numbers, comma separated','list'],['renewalReminderDays','Renewal reminders: days before the end, comma separated','list']],
@@ -10,7 +10,7 @@ const OWF={
  general:[['supportEmail','Support email','text'],['supportPhone','Support phone','text'],['termsUrl','Terms page (https://…)','text'],['privacyUrl','Privacy page (https://…)','text']],
  emergency:[['maintenance','Maintenance mode (shows a banner and pauses new activity)','bool'],['maintenanceMessage','Maintenance message','area'],['registrationsOpen','New registrations allowed','bool'],['subscriptionPaymentsOpen','Clinic subscription payments can be submitted','bool'],['tokenRequestsOpen','Patients can request tokens','bool']]};
 const OWI={pricing:'Changes apply to new payments. A clinic with its own price keeps it.',payment:'Clinics see these details when they pay their subscription. Patients never see them.',patient_experience:'Text shown to patients in the app.',general:'Support and legal links shown in the app.',emergency:'Use with care. These switches affect every clinic and patient immediately.'};
-const NAVK={patient:[['home','Home'],['family','Family'],['alerts','Alerts'],['profile','Account']],staff:[['queue','Queue'],['insights','Insights'],['admin','Admin'],['account','Account']]};
+const NAVK={patient:[['home','Home'],['family','Family'],['alerts','Alerts'],['howto','How to use'],['profile','Account']],staff:[['queue','Queue'],['insights','Insights'],['admin','Admin'],['howto','How to use'],['account','Account']]};
 
 async function ownerBoot(){let m=document.querySelector('meta[name=robots]');if(!m){m=document.createElement('meta');m.name='robots';m.content='noindex,nofollow';document.head.appendChild(m)}
   try{const r=await api('GET','/owner/me');ow.user=r.user}catch(_){ow.user=null}loading=false;if(ow.user)await ownerLoad();render()}
@@ -29,7 +29,7 @@ function ownerView(){if(loading)return'<div class="wrap"><div class="card empty"
 <label class="m">Email</label><input id="oem" type="email" autocomplete="username" autocapitalize="none" value="${esc(ow.em||'')}"><label class="m">Password</label><input id="opw" type="password" autocomplete="current-password"><button class="btn full" data-a="owlogin">Sign in</button></div></div>`;
   return`<div class="wrap wide"><div class="top"><div><div class="logo"><i></i>Q-FLOW Owner</div><span class="m">Private command centre · ${esc(ow.user.fullName||ow.user.email||'')}</span></div><div class="acts">${B('owout','','Log out','d')}</div></div>
 <div class="tabs">${OWT.map(x=>`<button class="${ow.tab===x[0]?'on':''}" data-a="owtab" data-i="${x[0]}">${x[1]}</button>`).join('')}</div>${ow.err?`<div class="card" style="border-color:var(--da)">${esc(ow.err)} ${B('owre','','Try again','g')}</div>`:''}${ownerBody()}</div>`}
-function ownerBody(){const t=ow.tab;return t==='overview'?owOverview():t==='clinics'?(ow.cid?owClinic():owClinics()):t==='payments'?owPayments():t==='appearance'?owAppearance():t==='features'?owFeatures():t==='announce'?owAnnounce():t==='audit'?owAudit():OWF[OWG[t]]?owGeneric(OWG[t]):''}
+function ownerBody(){const t=ow.tab;return t==='overview'?owOverview():t==='clinics'?(ow.cid?owClinic():owClinics()):t==='payments'?owPayments():t==='users'?owUsers():t==='appearance'?owAppearance():t==='features'?owFeatures():t==='announce'?owAnnounce():t==='audit'?owAudit():OWF[OWG[t]]?owGeneric(OWG[t]):''}
 
 /* ---- overview ---- */
 function owOverview(){const o=ow.d.ov;if(!o)return'<div class="card empty">Loading…</div>';const c=o.clinics,r=o.revenue,S=(b,l)=>`<div class="stat"><b>${b}</b><span class="m">${l}</span></div>`;
@@ -103,10 +103,17 @@ function owAnnounce(){const l=ow.d.an;return`<div class="card"><h3>Send a notifi
 <div class="card"><h3>Sent</h3>${l?l.map(a=>`<div class="row"><div><b>${esc(a.title)}</b> <span class="chip">${esc(a.audience)}</span><div class="m">${esc(a.body)} · ${dtt(a.createdAt)}</div></div>${B('owann',a.id,a.active?'Hide banner':'Show banner','g',a.active?'0':'1')}</div>`).join('')||'<p class="m">Nothing sent yet.</p>':'<p class="m">Loading…</p>'}</div>`}
 function owAudit(){const l=ow.d.au;return`<div class="card"><h3>Audit log</h3><p class="m">Read-only. Nothing here can be edited or deleted.</p>${l?l.map(a=>`<div class="row"><div><b>${esc(a.action)}</b><div class="m">${esc(JSON.stringify(a.metadata||{}).slice(0,160))}</div></div><span class="m">${dtt(a.createdAt)} · ${esc(a.actor||'system')}</span></div>`).join('')||'<p class="m">Empty.</p>':'<p class="m">Loading…</p>'}${l&&l.length>=ow.off+50?B('owmore','','Load more','g'):''}</div>`}
 
+/* ---- user accounts (reset a forgotten password) ---- */
+function owUsers(){const l=ow.ul;return`<div class="card"><h3>Find an account</h3><p class="m">Search by email or name. If someone forgot their password, set a new one here and tell them privately. They are signed out everywhere and can log in with the new password. Owner accounts cannot be changed here.</p>
+<label class="m">Email or name</label><input id="ouq" autocapitalize="none" value="${esc(ow.uq||'')}"><button class="btn full" data-a="owusearch">Search</button></div>
+${l?`<div class="card"><h3>Results</h3>${l.map(u=>`<div class="row"><div><b>${esc(u.fullName)}</b> <span class="chip">${esc(u.accountStatus)}</span><div class="m">${esc(u.email)}${u.clinics?' · '+esc(u.clinics):' · patient / no clinic'}</div></div>${u.platformRole==='owner'?'<span class="m">Owner</span>':B('owupw',u.id,'Set new password','g',u.email)}</div>`).join('')||'<p class="m">No account found. Check the spelling.</p>'}</div>`:''}`}
+
 /* ---- actions ---- */
 const days=(q)=>{const n=parseInt(prompt(q,'7'),10);return Number.isInteger(n)&&n>=1&&n<=365?n:null};
 const put=async(g,patch,msg)=>{await api('PUT','/owner/settings/'+g,{patch,confirm:true});ui.newimg={};toast(msg||'Saved');await loadConfig();return owRe()};
 Object.assign(XA,{
+ async owusearch(){const q=val('#ouq');ow.uq=q;if(q.length<2)return toast('Type at least 2 letters of the email or name');ow.ul=await api('GET','/owner/users?q='+encodeURIComponent(q));render()},
+ async owupw(i,v,el){const em=el&&el.dataset?el.dataset.v:v;const pw=(prompt(`New password for ${em}\n(at least 10 characters, letters and numbers are easiest). You will tell them this yourself.`)||'').trim();if(!pw)return;if(pw.length<10)return toast('Use at least 10 characters');if(!confirm(`Set this new password for ${em}? They will be signed out everywhere.`))return;await api('POST',`/owner/users/${i}/reset-password`,{newPassword:pw,confirm:true});toast('Password changed. Tell them the new password.')},
  async owlogin(){const em=val('#oem').toLowerCase(),pw=$('#opw').value;if(!em||!pw)return toast('Enter your email and password');ow.em=em;const r=await api('POST','/auth/owner-login',{email:em,password:pw});ow.user=r.user;ow.tab='overview';await owRe()},
  async owout(){if(!confirm('Log out of the Owner Command Centre?'))return;try{await api('POST','/auth/logout',{})}catch(_){}ow.user=null;csrf='';ow.d={};ow.set=null;render()},
  async owre(){return owRe()},
